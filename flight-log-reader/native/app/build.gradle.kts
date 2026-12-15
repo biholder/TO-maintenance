@@ -4,6 +4,9 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
+// Side-by-side trial APK. Production identifiers, updater and signing are unchanged.
+val fleetPreview = providers.gradleProperty("plovFleetPreview").map { it == "true" }.orElse(false).get()
+
 android {
     namespace = "app.flightlog.reader"
     compileSdk = 34
@@ -12,8 +15,9 @@ android {
         applicationId = "app.flightlog.reader"
         minSdk = 26
         targetSdk = 34
-        versionCode = 16
-        versionName = "0.7.0"
+        versionCode = 17
+        versionName = "0.8.0"
+        manifestPlaceholders["plovAppLabel"] = "@string/app_name"
     }
 
     // Постоянный ключ подписи из секретов CI (PLOV_KEYSTORE_*): иначе каждая сборка получает
@@ -33,7 +37,12 @@ android {
 
     buildTypes {
         debug {
-            signingConfig = signing
+            if (fleetPreview) {
+                applicationIdSuffix = ".fleetpreview"
+                versionNameSuffix = "-fleet-preview"
+                manifestPlaceholders["plovAppLabel"] = "PLOV Парк · тест"
+            }
+            signingConfig = if (fleetPreview) signingConfigs.getByName("debug") else signing
         }
         release {
             isMinifyEnabled = false
@@ -62,4 +71,6 @@ dependencies {
     // Фоновая проверка обновлений раз в сутки.
     implementation("androidx.work:work-runtime-ktx:2.9.1")
     debugImplementation("androidx.compose.ui:ui-tooling")
+    testImplementation("junit:junit:4.13.2")
+    testImplementation("org.json:json:20240303")
 }

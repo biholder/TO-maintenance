@@ -48,6 +48,7 @@ import app.flightlog.reader.ui.IconBox
 import app.flightlog.reader.ui.Icons
 import app.flightlog.reader.ui.PrimaryButton
 import app.flightlog.reader.ui.SecondaryButton
+import app.flightlog.reader.ui.Segmented
 import app.flightlog.reader.ui.StatusDot
 import app.flightlog.reader.ui.T
 import app.flightlog.reader.ui.Type
@@ -90,6 +91,11 @@ fun LibraryScreen(vm: AppViewModel) {
                 }
             }
             OverflowMenu(vm)
+        }
+
+        if (!vm.compareMode) {
+            Segmented(listOf("Логи", "Парк БВС"), 0, { if (it == 1) vm.push(Screen.FLEET) },
+                Modifier.padding(horizontal = 16.dp, vertical = 4.dp).fillMaxWidth())
         }
 
         // Новая версия приложения.

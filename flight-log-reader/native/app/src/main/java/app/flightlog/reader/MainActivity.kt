@@ -7,6 +7,8 @@ import android.os.Build
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
 import app.flightlog.reader.screens.SettingsScreen
+import app.flightlog.reader.screens.FleetScreen
+import app.flightlog.reader.data.FleetViewModel
 import app.flightlog.reader.update.Updater
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -55,6 +57,7 @@ import java.io.File
 
 class MainActivity : ComponentActivity() {
     private val vm: AppViewModel by viewModels()
+    private val fleet: FleetViewModel by viewModels()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
@@ -67,7 +70,7 @@ class MainActivity : ComponentActivity() {
                     isAppearanceLightNavigationBars = !dark
                 }
             }
-            AppTheme(dark) { Root(vm, ::share, ::requestNotifications) }
+            AppTheme(dark) { Root(vm, fleet, ::share, ::requestNotifications) }
         }
         // Один раз спросить разрешение на уведомления, если включена автопроверка обновлений.
         val prefs = getSharedPreferences("settings", MODE_PRIVATE)
@@ -128,13 +131,14 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-private fun Root(vm: AppViewModel, share: (File, String) -> Unit, requestNotifications: () -> Unit) {
+private fun Root(vm: AppViewModel, fleet: FleetViewModel, share: (File, String) -> Unit, requestNotifications: () -> Unit) {
     BackHandler(enabled = vm.stack.size > 1 || vm.sheet || vm.compareMode || vm.fullChart != null || vm.editing != null) { vm.back() }
     Box(Modifier.fillMaxSize().background(tk.bg)) {
         BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding()) {
             CompositionLocalProvider(LocalLandscape provides (maxWidth > maxHeight)) {
                 when (vm.screen) {
                     Screen.LIBRARY -> LibraryScreen(vm)
+                    Screen.FLEET -> FleetScreen(fleet) { vm.back() }
                     Screen.DECODE -> DecodeScreen(vm, share)
                     Screen.FLIGHT -> FlightScreen(vm)
                     Screen.COMPARE -> CompareScreen(vm)

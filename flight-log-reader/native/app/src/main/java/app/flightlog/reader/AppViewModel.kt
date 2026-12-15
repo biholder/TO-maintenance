@@ -31,7 +31,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 
-enum class Screen { LIBRARY, DECODE, FLIGHT, COMPARE, EXPORT, REPORT_CHARTS, REPORT_PARAMS, SETTINGS }
+enum class Screen { LIBRARY, DECODE, FLIGHT, COMPARE, EXPORT, REPORT_CHARTS, REPORT_PARAMS, SETTINGS, FLEET }
 enum class FlightTab(val title: String) { SUMMARY("Сводка"), TRACK("Трек"), CHARTS("Графики"), NAV("Навигация"), EVENTS("События"), PARAMS("PARM") }
 enum class TrackBy(val title: String) { SPEED("Скорость"), ALT("Высота"), BATTERY("Батарея"), CURRENT("Ток"), MODE("Режим") }
 enum class EvFilter(val title: String) { ALL("Все"), WARN("Предупреждения"), MODES("Режимы") }
@@ -256,7 +256,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     // Обновления приложения из релизов GitHub.
     val appVersion: String = Updater.currentVersion(app)
     /** Проверять обновления автоматически (при запуске и раз в сутки в фоне) и уведомлять. */
-    var updateAuto by mutableStateOf(prefs.getBoolean("update_auto", true))
+    private val isFleetPreview = app.packageName.endsWith(".fleetpreview")
+    var updateAuto by mutableStateOf(!isFleetPreview && prefs.getBoolean("update_auto", true))
         private set
     /** Последний релиз на GitHub, если он новее установленной версии. */
     var updateAvailable by mutableStateOf<Release?>(null)
@@ -273,12 +274,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private var downloadJob: Job? = null
 
     fun setUpdateAutoCheck(on: Boolean) {
+        if (isFleetPreview) { updateMessage = "Тестовая сборка не обновляется через GitHub."; return }
         updateAuto = on
         prefs.edit().putBoolean("update_auto", on).apply()
         Updater.schedule(getApplication(), on)
     }
 
     fun checkUpdates(manual: Boolean = true) {
+        if (isFleetPreview) { if (manual) updateMessage = "Тестовая сборка не обновляется через GitHub."; return }
         if (updateChecking) return
         updateChecking = true
         if (manual) updateMessage = null
