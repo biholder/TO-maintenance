@@ -16,6 +16,7 @@ enum class BatteryWork(val title: String) {
 
 data class FleetAircraft(
     val id: String, val tail: String, val model: String, val state: AircraftState, val note: String = "",
+    val identifier: String = "",
 )
 
 data class FleetBattery(
@@ -49,9 +50,12 @@ data class FleetBook(
     }
 
     fun withAircraft(a: FleetAircraft): FleetBook {
-        val x = a.copy(tail = a.tail.trim(), model = a.model.trim(), note = a.note.trim())
+        val x = a.copy(tail = a.tail.trim(), model = a.model.trim(), note = a.note.trim(), identifier = a.identifier.trim())
         require(x.tail.isNotEmpty() && x.model.isNotEmpty()) { "Укажите бортовой номер и модель БВС." }
         require(aircraft.none { it.id != x.id && it.tail.equals(x.tail, ignoreCase = true) }) { "Борт с таким номером уже есть." }
+        require(x.identifier.isEmpty() || aircraft.none { it.id != x.id && it.identifier.equals(x.identifier, ignoreCase = true) }) {
+            "Борт с таким идентификатором уже есть."
+        }
         return copy(aircraft = aircraft.filterNot { it.id == x.id } + x)
     }
 

@@ -41,7 +41,8 @@ class FleetStore(context: Context) {
                 .put("cycleLimit", b.cycleLimit).put("initialCycles", b.initialCycles)
                 .put("capacityMah", b.capacityMah).put("note", b.note) }))
             .put("aircraft", JSONArray(book.aircraft.map { a -> JSONObject()
-                .put("id", a.id).put("tail", a.tail).put("model", a.model).put("state", a.state.name).put("note", a.note) }))
+                .put("id", a.id).put("tail", a.tail).put("model", a.model).put("state", a.state.name).put("note", a.note)
+                .put("identifier", a.identifier) }))
             .put("operations", JSONArray(book.operations.map { e -> JSONObject()
                 .put("id", e.id).put("batteryId", e.batteryId).put("date", e.date.toString())
                 .put("kind", e.kind.name).put("aircraftId", e.aircraftId).put("flightRef", e.flightRef)
@@ -55,7 +56,7 @@ class FleetStore(context: Context) {
                     b.stringOrNull("commissioned")?.let(LocalDate::parse), b.intOrNull("lifeMonths"), b.intOrNull("cycleLimit"),
                     b.getInt("initialCycles"), b.intOrNull("capacityMah"), b.getString("note")) },
                 root.getJSONArray("aircraft").objects { a -> FleetAircraft(
-                    a.getString("id"), a.getString("tail"), a.getString("model"), AircraftState.valueOf(a.getString("state")), a.getString("note")) },
+                    a.getString("id"), a.getString("tail"), a.getString("model"), AircraftState.valueOf(a.getString("state")), a.getString("note"), a.optString("identifier", "")) },
                 root.getJSONArray("operations").objects { e -> FleetOperation(
                     e.getString("id"), e.getString("batteryId"), LocalDate.parse(e.getString("date")),
                     BatteryWork.valueOf(e.getString("kind")), e.stringOrNull("aircraftId"), e.getString("flightRef"),

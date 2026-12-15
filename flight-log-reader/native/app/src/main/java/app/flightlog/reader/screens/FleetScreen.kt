@@ -1,5 +1,7 @@
 package app.flightlog.reader.screens
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -40,6 +42,10 @@ fun FleetScreen(vm: FleetViewModel, back: () -> Unit) {
     val book = vm.book
     val current = book?.batteries?.firstOrNull { it.id == selected }
     val today = LocalDate.now()
+    var pickedKind by rememberSaveable { mutableStateOf(FleetImportKind.BATTERIES.name) }
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) { vm.clearError(); vm.readImport(uri, FleetImportKind.valueOf(pickedKind)) }
+    }
 
     fun form(kind: String, id: String? = null) {
         vm.clearError()
@@ -70,7 +76,7 @@ fun FleetScreen(vm: FleetViewModel, back: () -> Unit) {
             }
             else -> {
                 Column(Modifier.padding(horizontal = 16.dp)) {
-                    FleetField(if (tab == 0) "Поиск по серийному номеру или модели" else "Поиск по номеру или модели",
+                    FleetField(if (tab == 0) "Поиск по серийному номеру или модели" else "Поиск по номеру, модели или ID",
                         query, { query = it.take(100) })
                     if (tab == 0) FlowChips(listOf("" to "Все", "limit" to "Исчерпан ресурс") +
                         BatteryState.entries.map { it.name to it.title }, filter) { filter = it }
@@ -96,23 +102,40 @@ fun FleetScreen(vm: FleetViewModel, back: () -> Unit) {
                             }
                         }
                     } else {
-                        val list = book.aircraft.sortedBy { it.tail.lowercase() }.filter { it.tail.contains(q, true) || it.model.contains(q, true) }
+                        val list = book.aircraft.sortedBy { it.tail.lowercase() }.filter { it.tail.contains(q, true) || it.model.contains(q, true) || it.identifier.contains(q, true) }
                         if (list.isEmpty()) item {
                             T(if (book.aircraft.isEmpty()) "Добавьте борт, чтобы указывать его в журнале АКБ." else "Борты не найдены.",
                                 Type.body(15.sp), tk.mu)
                         }
                         items(list, key = { it.id }) { a ->
-                            FleetRow(a.tail, a.model, a.state.title, a.note, a.state == AircraftState.SERVICE) { form("aircraft", a.id) }
+                            val foot = listOfNotNull(a.identifier.takeIf { it.isNotBlank() }?.let { "ID: $it" },
+                                a.note.takeIf { it.isNotBlank() }).joinToString(" · ")
+                            FleetRow(a.tail, a.model, a.state.title, foot, a.state == AircraftState.SERVICE) { form("aircraft", a.id) }
                         }
                     }
                 }
-                Box(Modifier.fillMaxWidth().topRule(tk.dv).padding(horizontal = 16.dp, vertical = 8.dp)) {
-                    PrimaryButton(if (tab == 0) "Добавить АКБ" else "Добавить борт",
-                        { form(if (tab == 0) "battery" else "aircraft") }, Modifier.fillMaxWidth(), enabled = !vm.busy)
+                Column(Modifier.fillMaxWidth().topRule(tk.dv).padding(horizontal = 16.dp, vertical = 8.dp)) {
+                    vm.importMessage?.let { msg ->
+                        Row(Modifier.fillMaxWidth().padding(bottom = 5.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            T(msg, Type.body(13.sp), tk.mu, Modifier.weight(1f))
+                            T("Скрыть", Type.body(13.sp), tk.act, Modifier.clickable { vm.clearImportMessage() })
+                        }
+                    }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        SecondaryButton(if (vm.busy && vm.importPlan == null) "Читаю…" else "Импорт",
+                            { if (!vm.busy) {
+                                pickedKind = if (tab == 0) FleetImportKind.BATTERIES.name else FleetImportKind.AIRCRAFT.name
+                                picker.launch(arrayOf("*/*"))
+                            } }, Modifier.weight(0.85f), height = 44.dp, compact = true)
+                        PrimaryButton(if (tab == 0) "Добавить АКБ" else "Добавить борт",
+                            { form(if (tab == 0) "battery" else "aircraft") }, Modifier.weight(1.15f), height = 44.dp, enabled = !vm.busy)
+                    }
                 }
             }
         }
     }
+
+    vm.importPlan?.let { ImportPreview(vm, it) }
 
     if (book != null) when (editor) {
         "battery" -> BatteryEditor(vm, book.batteries.firstOrNull { it.id == editId }, ::close)
@@ -203,7 +226,8 @@ private fun FleetField(label: String, value: String, change: (String) -> Unit, h
 
 @Composable
 private fun FleetDialog(title: String, vm: FleetViewModel, error: String?, close: () -> Unit,
-                        save: () -> Unit, fields: @Composable ColumnScope.() -> Unit) {
+                        save: () -> Unit, action: String = "Сохранить", enabled: Boolean = true,
+                        fields: @Composable ColumnScope.() -> Unit) {
     Dialog(onDismissRequest = { if (!vm.busy) close() }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Box(Modifier.fillMaxWidth().safeDrawingPadding().imePadding().padding(12.dp), contentAlignment = Alignment.Center) {
             Column(Modifier.widthIn(max = 540.dp).fillMaxWidth().heightIn(max = 660.dp).card(tk.bg, tk.dv).padding(14.dp)) {
@@ -212,7 +236,7 @@ private fun FleetDialog(title: String, vm: FleetViewModel, error: String?, close
                 (error ?: vm.error)?.let { T(it, Type.body(14.sp), tk.cr, Modifier.padding(top = 8.dp)) }
                 Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     SecondaryButton("Отмена", { if (!vm.busy) close() }, Modifier.weight(1f))
-                    PrimaryButton(if (vm.busy) "Запись…" else "Сохранить", save, Modifier.weight(1f), enabled = !vm.busy)
+                    PrimaryButton(if (vm.busy) "Запись…" else action, save, Modifier.weight(1f), enabled = !vm.busy && enabled)
                 }
             }
         }
@@ -269,12 +293,14 @@ private fun BatteryEditor(vm: FleetViewModel, b: FleetBattery?, close: () -> Uni
 private fun AircraftEditor(vm: FleetViewModel, a: FleetAircraft?, close: () -> Unit) {
     val id = rememberSaveable(a?.id) { a?.id ?: UUID.randomUUID().toString() }
     var tail by rememberSaveable(id) { mutableStateOf(a?.tail.orEmpty()) }
+    var identifier by rememberSaveable(id) { mutableStateOf(a?.identifier.orEmpty()) }
     var model by rememberSaveable(id) { mutableStateOf(a?.model.orEmpty()) }
     var state by rememberSaveable(id) { mutableStateOf(a?.state?.name ?: AircraftState.ACTIVE.name) }
     var note by rememberSaveable(id) { mutableStateOf(a?.note.orEmpty()) }
     FleetDialog(if (a == null) "Новый борт" else "Карточка борта", vm, null, close,
-        save = { vm.save(FleetAircraft(id, tail, model, AircraftState.valueOf(state), note), close) }) {
-        FleetField("Бортовой номер *", tail, { tail = it.take(100) })
+        save = { vm.save(FleetAircraft(id, tail, model, AircraftState.valueOf(state), note, identifier), close) }) {
+        FleetField("Бортовой номер (учётный номер) *", tail, { tail = it.take(100) })
+        FleetField("Идентификатор", identifier, { identifier = it.take(100) })
         FleetField("Модель *", model, { model = it.take(120) })
         Kicker("Статус", Modifier.padding(top = 8.dp))
         FlowChips(AircraftState.entries.map { it.name to it.title }, state) { state = it }
@@ -313,7 +339,7 @@ private fun OperationEditor(vm: FleetViewModel, book: FleetBook, b: FleetBattery
             FleetField("Поиск борта", aircraftQuery, { aircraftQuery = it.take(100) })
             val q = aircraftQuery.trim()
             FlowChips(listOf("" to "Без борта") + book.aircraft.filter {
-                it.tail.contains(q, ignoreCase = true) || it.model.contains(q, ignoreCase = true)
+                it.tail.contains(q, ignoreCase = true) || it.model.contains(q, ignoreCase = true) || it.identifier.contains(q, ignoreCase = true)
             }.sortedBy { it.tail }.map { it.id to it.tail }, aircraft) {
                 aircraft = it; choosing = false; aircraftQuery = ""
             }
@@ -323,5 +349,26 @@ private fun OperationEditor(vm: FleetViewModel, book: FleetBook, b: FleetBattery
         FleetField("Добавить циклы", cycles, { cycles = it.take(5) }, numeric = true)
         T("Полёт сам по себе не прибавляет цикл: указывайте только подтверждённое число.", Type.body(13.sp), tk.mu)
         FleetField("Примечание", note, { note = it.take(500) }, multiline = true)
+    }
+}
+
+@Composable
+private fun ImportPreview(vm: FleetViewModel, plan: FleetImportPlan) {
+    FleetDialog("Проверка импорта", vm, null, { vm.dismissImport(); vm.clearError() }, save = vm::applyImport,
+        action = "Импортировать", enabled = plan.added > 0) {
+        FleetLine("Будет добавлено", plan.added.toString())
+        FleetLine("Дубликаты (пропущены)", plan.duplicates.toString())
+        FleetLine("Ошибки (пропущены)", plan.rejected.toString())
+        T("Импорт добавляет только новые карточки. Существующие карточки и журнал работ не меняются.",
+            Type.body(14.sp), tk.mu, Modifier.padding(vertical = 8.dp))
+        if (plan.added == 0 && plan.issues.isEmpty()) {
+            T("В таблице есть заголовки, но нет строк с данными.", Type.body(14.sp), tk.mu)
+        }
+        plan.issues.forEach { issue ->
+            T("${issue.sheet}, строка ${issue.row}: ${issue.reason}", Type.body(13.sp), tk.mu,
+                Modifier.fillMaxWidth().bottomRule(tk.dv).padding(vertical = 5.dp))
+        }
+        val remaining = plan.duplicates + plan.rejected - plan.issues.size
+        if (remaining > 0) T("Ещё пропущено: $remaining.", Type.body(13.sp), tk.mu)
     }
 }

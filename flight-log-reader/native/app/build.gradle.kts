@@ -15,8 +15,8 @@ android {
         applicationId = "app.flightlog.reader"
         minSdk = 26
         targetSdk = 34
-        versionCode = 17
-        versionName = "0.8.0"
+        versionCode = 18
+        versionName = "0.8.5"
         manifestPlaceholders["plovAppLabel"] = "@string/app_name"
     }
 
