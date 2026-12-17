@@ -6,6 +6,7 @@ plugins {
 
 // Side-by-side trial APK. Production identifiers, updater and signing are unchanged.
 val fleetPreview = providers.gradleProperty("plovFleetPreview").map { it == "true" }.orElse(false).get()
+val otgPreview = providers.gradleProperty("plovOtgPreview").orNull == "true"
 
 android {
     namespace = "app.flightlog.reader"
@@ -15,8 +16,8 @@ android {
         applicationId = "app.flightlog.reader"
         minSdk = 26
         targetSdk = 34
-        versionCode = 18
-        versionName = "0.8.5"
+        versionCode = 19
+        versionName = "0.9.0"
         manifestPlaceholders["plovAppLabel"] = "@string/app_name"
     }
 
@@ -37,12 +38,16 @@ android {
 
     buildTypes {
         debug {
-            if (fleetPreview) {
+            if (otgPreview) {
+                applicationIdSuffix = ".otgpreview"
+                versionNameSuffix = "-otg-preview"
+                manifestPlaceholders["plovAppLabel"] = "PLOV OTG · тест"
+            } else if (fleetPreview) {
                 applicationIdSuffix = ".fleetpreview"
                 versionNameSuffix = "-fleet-preview"
                 manifestPlaceholders["plovAppLabel"] = "PLOV Парк · тест"
             }
-            signingConfig = if (fleetPreview) signingConfigs.getByName("debug") else signing
+            signingConfig = if (fleetPreview || otgPreview) signingConfigs.getByName("debug") else signing
         }
         release {
             isMinifyEnabled = false
@@ -73,4 +78,20 @@ dependencies {
     debugImplementation("androidx.compose.ui:ui-tooling")
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20240303")
+}
+
+// Allow local debug builds, but never publish a fallback key from CI.
+if (System.getenv("GITHUB_ACTIONS") == "true") {
+    val signer = android.sdkDirectory.resolve("build-tools/${android.buildToolsVersion}/apksigner")
+    tasks.matching { it.name == "assembleDebug" }.configureEach {
+        doLast {
+            val apk = project.file("build/outputs/apk/debug/app-debug.apk")
+            val proc = ProcessBuilder(signer.absolutePath, "verify", "--print-certs", apk.absolutePath)
+                .redirectErrorStream(true).start()
+            val report = proc.inputStream.bufferedReader().readText()
+            check(proc.waitFor() == 0 && report.lineSequence().any {
+                it == "Signer #1 certificate SHA-256 digest: 2e575d71133e30b0c3c48e7a75f48d66d2395a058c453514042308fbe7802ef2"
+            }) { "APK must be signed with the PLOV v0.8.5 certificate" }
+        }
+    }
 }

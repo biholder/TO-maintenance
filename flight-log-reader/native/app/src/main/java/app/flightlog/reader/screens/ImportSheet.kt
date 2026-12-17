@@ -74,10 +74,10 @@ fun ImportSheet(vm: AppViewModel) {
             }
             T("Импорт лога", Type.cond(24.sp))
             Column(Modifier.padding(top = 14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                SourceRow("FS", "Файл с телефона или облака", "Память, Google Диск, Яндекс Диск, Telegram") {
+                SourceRow("FS", "Файл с телефона, USB или облака", "Накопитель OTG в системных файлах, память, облако") {
                     picker.launch(arrayOf("*/*"))
                 }
-                SourceRow("USB", "Полётный контроллер по USB-OTG", "ArduPilot / PX4 — загрузка с SD через MAVLink FTP · скоро", enabled = false) {}
+                UsbImport(vm)
                 SourceRow("DEMO", "Демо-полёты", "Два синтетических полёта ArduCopter для знакомства с приложением") {
                     vm.importDemo()
                 }
@@ -89,7 +89,7 @@ fun ImportSheet(vm: AppViewModel) {
 }
 
 @Composable
-private fun SourceRow(tag: String, title: String, sub: String, enabled: Boolean = true, onClick: () -> Unit) {
+internal fun SourceRow(tag: String, title: String, sub: String, enabled: Boolean = true, onClick: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().hairline(tk.dv).alpha(if (enabled) 1f else 0.5f)
             .clickable(enabled = enabled, onClick = onClick).padding(12.dp),

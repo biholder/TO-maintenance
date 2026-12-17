@@ -105,11 +105,26 @@ class LogRepository(private val context: Context) {
 
     /** Копирует выбранный файл во временный, возвращает его и имя. */
     fun stage(uri: Uri): Pair<File, String> {
-        val name = context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
-            if (c.moveToFirst()) c.getString(0) else null
+        val resolver = context.contentResolver
+        var expected: Long? = null
+        val name = resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE), null, null, null)?.use { c ->
+            if (!c.moveToFirst()) return@use null
+            val size = c.getColumnIndex(OpenableColumns.SIZE)
+            if (size >= 0 && !c.isNull(size)) expected = c.getLong(size).takeIf { it > 0 }
+            c.getColumnIndex(OpenableColumns.DISPLAY_NAME).takeIf { it >= 0 }?.let { c.getString(it) }
         } ?: uri.lastPathSegment?.substringAfterLast('/') ?: "log.bin"
         val tmp = File(context.cacheDir, "import-${UUID.randomUUID()}")
-        context.contentResolver.openInputStream(uri)!!.use { input -> tmp.outputStream().use { input.copyTo(it) } }
+        try {
+            val stream = resolver.openInputStream(uri) ?: error("Файл недоступен. Проверьте подключение накопителя.")
+            val bytes = stream.use { input -> tmp.outputStream().use { input.copyTo(it) } }
+            check(bytes > 0 && (expected == null || bytes == expected)) {
+                "Файл пуст или скопирован не полностью. Проверьте подключение накопителя."
+            }
+        } catch (e: Throwable) {
+            tmp.delete()
+            if (e is java.io.IOException) throw java.io.IOException("Не удалось скопировать файл. Проверьте накопитель и свободную память.", e)
+            throw e
+        }
         return tmp to name
     }
 

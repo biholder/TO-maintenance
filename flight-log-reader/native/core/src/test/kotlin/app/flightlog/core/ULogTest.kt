@@ -41,7 +41,7 @@ class ULogTest {
         fun log(level: Char, us: Long, text: String) = msg('L', byteArrayOf(level.code.toByte()) + le(8) { putLong(us) } + text.toByteArray())
     }
 
-    private fun file(): java.io.File {
+    internal fun file(): java.io.File {
         val w = Writer()
         w.format("vehicle_attitude:uint64_t timestamp;float[4] q;uint8_t quat_reset_counter;uint8_t[3] _padding0;")
         w.format("vehicle_local_position:uint64_t timestamp;float z;float vx;float vy;float vz;")

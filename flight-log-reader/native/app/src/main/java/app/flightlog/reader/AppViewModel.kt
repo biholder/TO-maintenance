@@ -176,7 +176,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         private set
     private var decodeJob: Job? = null
 
-    fun importUri(uri: Uri) = startImport("Память телефона") { repo.stage(uri) }
+    fun importUsb(file: File, log: app.flightlog.core.SavedLog) = startImport("${log.source} · USB OTG") { file to log.filename }
+
+    fun importUri(uri: Uri) = startImport("Файлы Android") { repo.stage(uri) }
 
     /**
      * Файлы из «Поделиться» / «Открыть с помощью». Один файл — обычный экран
@@ -256,8 +258,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     // Обновления приложения из релизов GitHub.
     val appVersion: String = Updater.currentVersion(app)
     /** Проверять обновления автоматически (при запуске и раз в сутки в фоне) и уведомлять. */
-    private val isFleetPreview = app.packageName.endsWith(".fleetpreview")
-    var updateAuto by mutableStateOf(!isFleetPreview && prefs.getBoolean("update_auto", true))
+    private val isPreview = app.packageName.endsWith(".fleetpreview") || app.packageName.endsWith(".otgpreview")
+    var updateAuto by mutableStateOf(!isPreview && prefs.getBoolean("update_auto", true))
         private set
     /** Последний релиз на GitHub, если он новее установленной версии. */
     var updateAvailable by mutableStateOf<Release?>(null)
@@ -274,14 +276,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private var downloadJob: Job? = null
 
     fun setUpdateAutoCheck(on: Boolean) {
-        if (isFleetPreview) { updateMessage = "Тестовая сборка не обновляется через GitHub."; return }
+        if (isPreview) { updateMessage = "Тестовая сборка не обновляется через GitHub."; return }
         updateAuto = on
         prefs.edit().putBoolean("update_auto", on).apply()
         Updater.schedule(getApplication(), on)
     }
 
     fun checkUpdates(manual: Boolean = true) {
-        if (isFleetPreview) { if (manual) updateMessage = "Тестовая сборка не обновляется через GitHub."; return }
+        if (isPreview) { if (manual) updateMessage = "Тестовая сборка не обновляется через GitHub."; return }
         if (updateChecking) return
         updateChecking = true
         if (manual) updateMessage = null
