@@ -7,6 +7,12 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicTextField
@@ -34,6 +40,9 @@ import java.util.UUID
 @Composable
 fun FleetScreen(vm: FleetViewModel, back: () -> Unit) {
     var tab by rememberSaveable { mutableIntStateOf(0) }
+    val context = LocalContext.current
+    val prefs = remember(context) { context.getSharedPreferences("fleet_layout", 0) }
+    var grid by remember { mutableStateOf(prefs.getBoolean("grid", true)) }
     var selected by rememberSaveable { mutableStateOf<String?>(null) }
     var editor by rememberSaveable { mutableStateOf<String?>(null) }
     var editId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -59,7 +68,28 @@ fun FleetScreen(vm: FleetViewModel, back: () -> Unit) {
         Segmented(listOf("Логи", "Парк БВС"), 1, { if (it == 0) back() },
             Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 4.dp).fillMaxWidth())
         if (current == null) {
-            T("Парк БВС", Type.h1, modifier = Modifier.padding(horizontal = 16.dp, vertical = 5.dp))
+            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                T("Парк БВС", Type.h1, modifier = Modifier.weight(1f))
+                val action = if (grid) "Список" else "Сетка"
+                Row(Modifier.heightIn(min = 48.dp).semantics { contentDescription = "Показать: $action" }
+                    .clickable(role = androidx.compose.ui.semantics.Role.Button) {
+                        grid = !grid
+                        prefs.edit().putBoolean("grid", grid).apply()
+                    }.padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        repeat(if (grid) 3 else 2) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                                repeat(if (grid) 1 else 2) {
+                                    val shape = if (grid) Modifier.size(16.dp, 3.dp) else Modifier.size(7.dp)
+                                    Box(shape.background(tk.act))
+                                }
+                            }
+                        }
+                    }
+                    Spacer(Modifier.width(6.dp))
+                    T(action, Type.body(14.sp), tk.act)
+                }
+            }
             Segmented(listOf("АКБ", "Борты"), tab, { tab = it; query = ""; filter = "" },
                 Modifier.padding(horizontal = 16.dp, vertical = 4.dp).fillMaxWidth())
         }
@@ -81,7 +111,12 @@ fun FleetScreen(vm: FleetViewModel, back: () -> Unit) {
                     if (tab == 0) FlowChips(listOf("" to "Все", "limit" to "Исчерпан ресурс") +
                         BatteryState.entries.map { it.name to it.title }, filter) { filter = it }
                 }
-                LazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(16.dp),
+                val scale = LocalDensity.current.fontScale.coerceAtLeast(1f)
+                LazyVerticalGrid(
+                    columns = if (grid) GridCells.Adaptive(140.dp * scale) else GridCells.Fixed(1),
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                    contentPadding = PaddingValues(16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     val q = query.trim()
                     if (tab == 0) {
@@ -89,13 +124,13 @@ fun FleetScreen(vm: FleetViewModel, back: () -> Unit) {
                             (it.serial.contains(q, true) || it.model.contains(q, true)) &&
                                 (filter.isEmpty() || filter == it.state.name || filter == "limit" && book.resource(it, today).limitReached)
                         }
-                        if (list.isEmpty()) item {
+                        if (list.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
                             T(if (book.batteries.isEmpty()) "Добавьте первую АКБ. Данные хранятся на устройстве." else "АКБ не найдены.",
                                 Type.body(15.sp), tk.mu)
                         }
-                        items(list, key = { it.id }) { b ->
+                        items(list, key = { "battery-${it.id}" }) { b ->
                             val res = book.resource(b, today)
-                            FleetRow(b.serial, b.model, b.state.title + if (res.limitReached) " · Исчерпан ресурс" else "",
+                            FleetCard(grid, b.serial, b.model, b.state.title + if (res.limitReached) " · Исчерпан ресурс" else "",
                                 listOfNotNull("Циклы: ${res.cycles}" + (b.cycleLimit?.let { " / $it" } ?: ""),
                                     res.due?.let { "до $it" }).joinToString(" · "), res.limitReached || b.state == BatteryState.QUARANTINE) {
                                 selected = b.id
@@ -103,14 +138,14 @@ fun FleetScreen(vm: FleetViewModel, back: () -> Unit) {
                         }
                     } else {
                         val list = book.aircraft.sortedBy { it.tail.lowercase() }.filter { it.tail.contains(q, true) || it.model.contains(q, true) || it.identifier.contains(q, true) }
-                        if (list.isEmpty()) item {
+                        if (list.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
                             T(if (book.aircraft.isEmpty()) "Добавьте борт, чтобы указывать его в журнале АКБ." else "Борты не найдены.",
                                 Type.body(15.sp), tk.mu)
                         }
-                        items(list, key = { it.id }) { a ->
+                        items(list, key = { "aircraft-${it.id}" }) { a ->
                             val foot = listOfNotNull(a.identifier.takeIf { it.isNotBlank() }?.let { "ID: $it" },
                                 a.note.takeIf { it.isNotBlank() }).joinToString(" · ")
-                            FleetRow(a.tail, a.model, a.state.title, foot, a.state == AircraftState.SERVICE) { form("aircraft", a.id) }
+                            FleetCard(grid, a.tail, a.model, a.state.title, foot, a.state == AircraftState.SERVICE) { form("aircraft", a.id) }
                         }
                     }
                 }
@@ -146,10 +181,10 @@ fun FleetScreen(vm: FleetViewModel, back: () -> Unit) {
 }
 
 @Composable
-private fun FleetRow(title: String, sub: String, status: String, foot: String, warning: Boolean, click: () -> Unit) {
+private fun FleetCard(grid: Boolean, title: String, sub: String, status: String, foot: String, warning: Boolean, click: () -> Unit) {
     Column(Modifier.fillMaxWidth().card(tk.sf, tk.dv).clickable(onClick = click).padding(12.dp)) {
-        T(title, Type.cond(22.sp), maxLines = 2)
-        T(sub, Type.body(14.sp), tk.mu)
+        T(title, Type.cond(if (grid) 20.sp else 22.sp), maxLines = 2)
+        T(sub, Type.body(14.sp), tk.mu, maxLines = if (grid) 2 else Int.MAX_VALUE)
         T(status, Type.body(14.sp), if (warning) tk.wr else tk.act, Modifier.padding(top = 4.dp))
         if (foot.isNotBlank()) T(foot, Type.body(13.sp), tk.mu, maxLines = 3)
     }
@@ -182,7 +217,7 @@ private fun BatteryDetails(book: FleetBook, b: FleetBattery, today: LocalDate, b
             }
             items(journal, key = { it.id }) { op ->
                 val tail = book.aircraft.firstOrNull { it.id == op.aircraftId }?.tail
-                FleetRow(op.kind.title, listOfNotNull(op.date.toString(), tail, op.flightRef.takeIf { it.isNotBlank() }).joinToString(" · "),
+                FleetCard(false, op.kind.title, listOfNotNull(op.date.toString(), tail, op.flightRef.takeIf { it.isNotBlank() }).joinToString(" · "),
                     "${op.minutes} мин · +${op.cycles} цикл.", op.note, false) { editOperation(op.id) }
             }
         }
